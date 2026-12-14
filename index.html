@@ -112,6 +112,15 @@
   .day-card h3{font-size:1.4rem;margin:10px 0 8px}
   .day-card p{color:rgba(255,255,255,.7);font-size:.96rem}
 
+  /* GALERIA DA 1ª EDIÇÃO */
+  .gallery{background:var(--black);color:#fff;padding:0 0 100px;overflow:hidden}
+  .gallery .title{font-size:clamp(1.7rem,3.4vw,2.5rem)}
+  .g-view{display:flex;gap:16px;margin-top:34px;padding:0 20px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .g-view::-webkit-scrollbar{display:none}
+  .g-view img{flex:none;height:400px;width:auto;max-width:none;border-radius:18px;background:var(--black-2);-webkit-user-drag:none;user-select:none}
+  .g-nav{display:flex;justify-content:center;gap:12px;margin-top:24px}
+  .g-nav button{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;font-size:1.2rem;cursor:pointer;transition:background .2s}
+  .g-nav button:hover{background:var(--red)}
   /* FORMATO */
   .format{background:#fff}
   .format-grid{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:center}
@@ -218,6 +227,9 @@
     .hero-photo{margin:0 -20px}
     .hero-photo img{max-height:56vh;-webkit-mask-image:linear-gradient(to top,transparent 0%,#000 18%);mask-image:linear-gradient(to top,transparent 0%,#000 18%)}
     .pain-grid,.day-grid{grid-template-columns:1fr}
+    .gallery{padding-bottom:76px}
+    .g-view{gap:12px;margin-top:26px}
+    .g-view img{height:300px}
     .format-grid,.about-grid,.list-grid,.story-grid{grid-template-columns:1fr;gap:40px}
     .about-photo{max-width:420px}
     .cross-card{grid-template-columns:1fr;text-align:center;justify-items:center;padding:32px 24px}
@@ -290,6 +302,15 @@
       <p class="story-quote">“A nossa história está só começando.”</p>
     </div>
   </div>
+</section>
+
+<!-- GALERIA DA 1ª EDIÇÃO (aparece só quando a lista FOTOS no script tiver fotos) -->
+<section class="gallery dark" id="galeria" hidden>
+  <div class="wrap center">
+    <h2 class="title">Um pouco do que foi <em>viver esse dia</em></h2>
+  </div>
+  <div class="g-view" id="g-view" tabindex="0" role="region" aria-label="Fotos da 1ª edição"></div>
+  <div class="g-nav"><button type="button" id="g-prev" aria-label="Fotos anteriores">←</button><button type="button" id="g-next" aria-label="Próximas fotos">→</button></div>
 </section>
 
 <!-- DOR / FOMO -->
@@ -564,6 +585,68 @@ form.addEventListener("submit", async (e) => {
   document.getElementById("lead-done").hidden = false;
   setTimeout(() => { window.location.href = link; }, 1500);
 });
+
+/* ---------- Galeria da 1ª edição ----------
+   [arquivo na pasta img/, largura, altura]. Com a lista vazia, a seção fica escondida. */
+const FOTOS = [
+  ["edicao1/foto-01.jpg", 507, 760],
+  ["edicao1/foto-02.jpg", 507, 760],
+  ["edicao1/foto-03.jpg", 504, 760],
+  ["edicao1/foto-04.jpg", 507, 760],
+  ["edicao1/foto-05.jpg", 527, 760],
+  ["edicao1/foto-06.jpg", 507, 760],
+  ["edicao1/foto-07.jpg", 507, 760],
+  ["edicao1/foto-08.jpg", 495, 760],
+  ["edicao1/foto-09.jpg", 501, 760],
+  ["edicao1/foto-10.jpg", 508, 760],
+  ["edicao1/foto-11.jpg", 495, 760],
+  ["edicao1/foto-12.jpg", 506, 760],
+  ["edicao1/foto-13.jpg", 504, 760],
+  ["edicao1/foto-14.jpg", 513, 760],
+  ["edicao1/foto-15.jpg", 1140, 760],
+  ["edicao1/foto-16.jpg", 526, 760],
+  ["edicao1/foto-17.jpg", 1140, 760],
+  ["edicao1/foto-18.jpg", 1140, 760],
+  ["edicao1/foto-19.jpg", 1140, 760],
+  ["edicao1/foto-20.jpg", 1140, 760]
+];
+function montarGaleria(fotos) {
+  const view = document.getElementById("g-view");
+  if (!fotos.length) return;
+  const tag = ([f, w, h], copia) => `<img src="img/${f}" width="${w}" height="${h}" loading="lazy" alt="${copia ? "" : "Foto da 1ª edição do Ferramenta de Sucesso"}"${copia ? ' aria-hidden="true"' : ""} draggable="false">`;
+  view.innerHTML = fotos.map(f => tag(f)).join("") + fotos.map(f => tag(f, true)).join(""); // a 2ª leva deixa o giro sem fim
+  document.getElementById("galeria").hidden = false;
+  const volta = () => view.children[fotos.length].offsetLeft - view.children[0].offsetLeft;
+  const parado = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let pausaAte = 0, emCima = false, pos = 0, antes = 0;
+  const pausar = (ms) => { pausaAte = performance.now() + ms; };
+  view.addEventListener("mouseenter", () => { emCima = true; });
+  view.addEventListener("mouseleave", () => { emCima = false; });
+  ["touchstart", "touchmove", "wheel", "keydown"].forEach(ev => view.addEventListener(ev, () => pausar(3000), { passive: true }));
+  const andar = (dir) => {
+    pausar(3500);
+    if (dir < 0 && view.scrollLeft < 340) view.scrollLeft += volta();
+    view.scrollBy({ left: dir * 340, behavior: parado ? "auto" : "smooth" });
+  };
+  document.getElementById("g-prev").addEventListener("click", () => andar(-1));
+  document.getElementById("g-next").addEventListener("click", () => andar(1));
+  const passo = (agora) => {
+    const dt = Math.min(agora - antes, 50); antes = agora;
+    const v = volta();
+    if (v > 0) {
+      if (parado || emCima || agora < pausaAte) {
+        pos = view.scrollLeft;
+      } else {
+        pos += dt * 0.045;               // velocidade: cerca de 45 px por segundo
+        if (pos >= v) pos -= v;
+        view.scrollLeft = pos;
+      }
+    }
+    requestAnimationFrame(passo);
+  };
+  requestAnimationFrame(passo);
+}
+montarGaleria(FOTOS);
 
 const io = new IntersectionObserver(entries => entries.forEach(en => {
   if (en.isIntersecting) { en.target.classList.add("in"); io.unobserve(en.target); }
