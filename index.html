@@ -121,6 +121,19 @@
   .g-nav{display:flex;justify-content:center;gap:12px;margin-top:24px}
   .g-nav button{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;font-size:1.2rem;cursor:pointer;transition:background .2s}
   .g-nav button:hover{background:var(--red)}
+  /* ZOOM DAS FOTOS */
+  .g-view img{cursor:zoom-in}
+  .g-view img:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+  .zoom{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;border:0;padding:0;background:rgba(10,8,9,.95);color:#fff;overflow:hidden}
+  .zoom::backdrop{background:transparent}
+  .z-stage{position:absolute;inset:0;overflow:auto;display:flex;overscroll-behavior:contain;scrollbar-width:none}
+  .z-stage::-webkit-scrollbar{display:none}
+  .z-stage img{margin:auto;flex:none;max-width:calc(100vw - 24px);max-height:calc(100vh - 110px);max-height:calc(100dvh - 110px);width:auto;height:auto;border-radius:12px;cursor:zoom-in;user-select:none}
+  .zoom.perto .z-stage img{max-width:none;max-height:none;cursor:zoom-out;border-radius:0}
+  .zoom button{position:absolute;z-index:2;width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(18,16,17,.75);color:#fff;font-size:1.25rem;cursor:pointer}
+  .zoom button:hover{background:var(--red)}
+  .z-x{top:14px;right:14px}.z-a{left:14px;top:calc(50% - 24px)}.z-p{right:14px;top:calc(50% - 24px)}
+  .z-n{position:absolute;z-index:2;left:0;right:0;bottom:16px;text-align:center;font-size:.85rem;color:rgba(255,255,255,.8);pointer-events:none;text-shadow:0 1px 4px #000}
   /* FORMATO */
   .format{background:#fff}
   .format-grid{display:grid;grid-template-columns:1fr 1fr;gap:60px;align-items:center}
@@ -230,6 +243,8 @@
     .gallery{padding-bottom:76px}
     .g-view{gap:12px;margin-top:26px}
     .g-view img{height:300px}
+    .zoom .z-a,.zoom .z-p{top:auto;bottom:12px}
+    .z-n{bottom:26px}
     .format-grid,.about-grid,.list-grid,.story-grid{grid-template-columns:1fr;gap:40px}
     .about-photo{max-width:420px}
     .cross-card{grid-template-columns:1fr;text-align:center;justify-items:center;padding:32px 24px}
@@ -312,6 +327,13 @@
   <div class="g-view" id="g-view" tabindex="0" role="region" aria-label="Fotos da 1ª edição"></div>
   <div class="g-nav"><button type="button" id="g-prev" aria-label="Fotos anteriores">←</button><button type="button" id="g-next" aria-label="Próximas fotos">→</button></div>
 </section>
+<dialog class="zoom" id="zoom" aria-label="Foto ampliada">
+  <div class="z-stage" id="z-stage"><img id="z-img" alt=""></div>
+  <button type="button" class="z-x" id="z-x" aria-label="Fechar">✕</button>
+  <button type="button" class="z-a" id="z-a" aria-label="Foto anterior">←</button>
+  <button type="button" class="z-p" id="z-p" aria-label="Próxima foto">→</button>
+  <div class="z-n" id="z-n"></div>
+</dialog>
 
 <!-- DOR / FOMO -->
 <section class="pain">
@@ -613,9 +635,10 @@ const FOTOS = [
 function montarGaleria(fotos) {
   const view = document.getElementById("g-view");
   if (!fotos.length) return;
-  const tag = ([f, w, h], copia) => `<img src="img/${f}" width="${w}" height="${h}" loading="lazy" alt="${copia ? "" : "Foto da 1ª edição do Ferramenta de Sucesso"}"${copia ? ' aria-hidden="true"' : ""} draggable="false">`;
+  const tag = ([f, w, h], copia) => `<img src="img/${f}" width="${w}" height="${h}" loading="lazy" alt="${copia ? "" : "Foto da 1ª edição do Ferramenta de Sucesso"}"${copia ? ' aria-hidden="true"' : ' tabindex="0" role="button"'} draggable="false">`;
   view.innerHTML = fotos.map(f => tag(f)).join("") + fotos.map(f => tag(f, true)).join(""); // a 2ª leva deixa o giro sem fim
   document.getElementById("galeria").hidden = false;
+  ligarZoom(view, fotos);
   const volta = () => view.children[fotos.length].offsetLeft - view.children[0].offsetLeft;
   const parado = matchMedia("(prefers-reduced-motion: reduce)").matches;
   let pausaAte = 0, emCima = false, pos = 0, antes = 0;
@@ -634,7 +657,7 @@ function montarGaleria(fotos) {
     const dt = Math.min(agora - antes, 50); antes = agora;
     const v = volta();
     if (v > 0) {
-      if (parado || emCima || agora < pausaAte) {
+      if (parado || emCima || agora < pausaAte || document.getElementById("zoom").open) {
         pos = view.scrollLeft;
       } else {
         pos += dt * 0.045;               // velocidade: cerca de 45 px por segundo
@@ -645,6 +668,54 @@ function montarGaleria(fotos) {
     requestAnimationFrame(passo);
   };
   requestAnimationFrame(passo);
+}
+
+/* Zoom: clique abre a foto grande; outro clique aproxima; arrastar ou setas troca de foto */
+function ligarZoom(view, fotos) {
+  const el = (id) => document.getElementById(id);
+  const caixa = el("zoom"), palco = el("z-stage"), img = el("z-img");
+  let atual = 0;
+  const mostrar = (n) => {
+    atual = (n + fotos.length) % fotos.length;
+    const [f, w, h] = fotos[atual];
+    const grande = `img/${f.replace(".jpg", "-g.jpg")}`, k = 1900 / Math.max(w, h);
+    caixa.classList.remove("perto");
+    img.width = Math.round(w * k); img.height = Math.round(h * k);
+    img.style.background = `center/100% 100% url("img/${f}")`;   // mostra a menor enquanto a grande carrega
+    img.src = grande; img.alt = `Foto ${atual + 1} da 1ª edição do Ferramenta de Sucesso`;
+    el("z-n").textContent = `${atual + 1} de ${fotos.length}`;
+  };
+  const abrir = (alvo) => {
+    const n = [...view.children].indexOf(alvo);
+    if (n < 0) return;
+    mostrar(n % fotos.length); caixa.showModal(); document.body.style.overflow = "hidden";
+  };
+  view.addEventListener("click", e => abrir(e.target));
+  view.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrir(e.target); } });
+  caixa.addEventListener("close", () => { document.body.style.overflow = ""; });
+  el("z-x").addEventListener("click", () => caixa.close());
+  el("z-a").addEventListener("click", () => mostrar(atual - 1));
+  el("z-p").addEventListener("click", () => mostrar(atual + 1));
+  caixa.addEventListener("keydown", e => {
+    if (e.key === "ArrowLeft") mostrar(atual - 1);
+    if (e.key === "ArrowRight") mostrar(atual + 1);
+  });
+  let x0 = null, y0 = 0, arrastou = false;
+  palco.addEventListener("touchstart", e => { arrastou = false; x0 = e.touches.length === 1 && !caixa.classList.contains("perto") ? e.touches[0].clientX : null; y0 = e.touches[0].clientY; }, { passive: true });
+  palco.addEventListener("touchend", e => {
+    if (x0 === null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) && (window.visualViewport?.scale || 1) < 1.05) { arrastou = true; mostrar(atual + (dx < 0 ? 1 : -1)); }
+  });
+  palco.addEventListener("click", e => {
+    if (arrastou) { arrastou = false; return; }
+    if (e.target !== img) return caixa.close();               // clicou fora da foto
+    const r = img.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+    if (caixa.classList.toggle("perto")) {                    // aproxima no ponto clicado
+      palco.scrollLeft = px * img.offsetWidth - palco.clientWidth / 2;
+      palco.scrollTop = py * img.offsetHeight - palco.clientHeight / 2;
+    }
+  });
 }
 montarGaleria(FOTOS);
 
